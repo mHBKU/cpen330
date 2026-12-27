@@ -1,0 +1,27 @@
+rules_version = '2';
+// Copy this whole file into Firebase console → Firestore Database → Rules → Publish.
+// Change the instructor email below to yours (same as INSTRUCTORS in js/config.js).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn()   { return request.auth != null; }
+    function hbku()       { return signedIn()
+                              && request.auth.token.email_verified == true
+                              && request.auth.token.email.matches('.*@(.+[.])?hbku[.]edu[.]qa$'); }
+    function instructor() { return signedIn()
+                              && request.auth.token.email_verified == true
+                              && request.auth.token.email in ['mbahameish@hbku.edu.qa']; }
+
+    // One document per student: progress/{their uid}
+    match /progress/{uid} {
+      // a student reads and writes only their own record; the instructor reads all
+      allow read:           if (hbku() && request.auth.uid == uid) || instructor();
+      allow create, update: if hbku() && request.auth.uid == uid
+                              && request.resource.data.email == request.auth.token.email;
+      allow delete:         if instructor();
+    }
+
+    // everything else is closed
+    match /{document=**} { allow read, write: if false; }
+  }
+}
